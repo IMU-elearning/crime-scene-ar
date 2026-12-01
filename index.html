@@ -5,24 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Crime Scene AR</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
-    #container { position: absolute; inset: 0; }
-    #overlay {
-      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 16px; background: #111; color: #fff; z-index: 10; text-align: center; padding: 24px; box-sizing: border-box;
+    :root { --pink: #e0077d; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #fff; font-family: system-ui, sans-serif; }
+    .screen { position: fixed; inset: 0; display: none; }
+    .screen.active { display: flex; }
+    button.big {
+      font-size: 18px; padding: 14px 28px; border: 0; border-radius: 999px; background: var(--pink); color: #fff;
+      box-shadow: 0 4px 16px rgba(0,0,0,.4);
     }
-    #overlay h1 { margin: 0; font-size: 22px; }
-    #overlay p { margin: 0; opacity: .8; max-width: 320px; line-height: 1.4; }
-    #startBtn {
-      font-size: 18px; padding: 14px 28px; border: 0; border-radius: 999px; background: #e0077d; color: #fff;
-    }
-    #startBtn:disabled { opacity: .5; }
+    button.big:disabled { opacity: .5; }
+
+    /* 1. Start */
+    #start { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 24px; box-sizing: border-box; }
+    #start h1 { margin: 0; font-size: 24px; }
+    #start p { margin: 0; opacity: .8; max-width: 320px; line-height: 1.4; }
     #bar { width: 240px; height: 6px; background: #333; border-radius: 3px; overflow: hidden; }
-    #barFill { height: 100%; width: 0; background: #e0077d; transition: width .2s; }
-    #hint {
-      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 5;
-      background: rgba(0,0,0,.6); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; display: none;
+    #barFill { height: 100%; width: 0; background: var(--pink); transition: width .2s; }
+
+    /* 2. Scan */
+    #scan { background: #000; }
+    #camera { position: absolute; inset: 0; }
+    #frame {
+      position: absolute; left: 50%; top: 45%; width: 70vmin; height: 58vmin; transform: translate(-50%, -50%);
+      border: 3px solid rgba(255,255,255,.85); border-radius: 18px; pointer-events: none; z-index: 2;
+      box-shadow: 0 0 0 100vmax rgba(0,0,0,.35);
     }
+    #scanText {
+      position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; z-index: 3; font-size: 16px;
+      text-shadow: 0 1px 4px #000;
+    }
+
+    /* 3. Place */
+    #place { flex-direction: column; }
+    #found { padding: 14px 16px; text-align: center; background: #1b1b1b; font-size: 15px; }
+    model-viewer { flex: 1; width: 100%; background: #222; --poster-color: transparent; }
+    #ar-button { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); white-space: nowrap; }
+    #ar-failure {
+      position: absolute; left: 16px; right: 16px; bottom: 96px; background: rgba(0,0,0,.75); padding: 10px 14px;
+      border-radius: 10px; text-align: center; font-size: 14px;
+    }
+    #rescan { position: absolute; top: 64px; right: 12px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-size: 14px; }
   </style>
   <script type="importmap">
   {
@@ -33,117 +55,122 @@
     }
   }
   </script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
 <body>
-  <div id="overlay">
+  <!-- 1. Start screen -->
+  <section id="start" class="screen active">
     <h1>Crime Scene AR</h1>
     <p id="status">Loading the 3D scene…</p>
     <div id="bar"><div id="barFill"></div></div>
-    <button id="startBtn" disabled>Start AR</button>
-  </div>
-  <div id="hint">Point your camera at the marker</div>
-  <div id="container"></div>
+    <button id="scanBtn" class="big">Scan the marker</button>
+  </section>
+
+  <!-- 2. Marker scanning -->
+  <section id="scan" class="screen">
+    <div id="camera"></div>
+    <div id="frame"></div>
+    <div id="scanText">Point your camera at the marker</div>
+  </section>
+
+  <!-- 3. Place the model in the room (same approach as the AR Capsule Demo) -->
+  <section id="place" class="screen">
+    <div id="found">✔ Marker found. Tap <strong>Place in your room</strong>, then aim at the floor.</div>
+    <model-viewer
+      id="viewer"
+      src="s2.glb"
+      alt="3D crime scene"
+      loading="eager"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      ar-scale="auto"
+      ar-placement="floor"
+      camera-controls
+      touch-action="pan-y"
+      shadow-intensity="1"
+      exposure="1"
+      environment-image="neutral"
+    >
+      <button slot="ar-button" id="ar-button" class="big">Place in your room</button>
+      <div id="ar-failure" hidden>AR couldn't start on this device. Try Chrome on Android or Safari on iPhone.</div>
+      <button id="rescan">Scan again</button>
+    </model-viewer>
+  </section>
 
   <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-    import { MindARThree } from 'mindar-image-three';
-
-    // ---- Settings you may want to tweak ----
     const MARKER_FILE = 'targets.mind';  // compiled from Marker1.png (see compile.html)
-    const MODEL_FILE  = 's2.glb';
-    const MODEL_SIZE  = 1.0;   // model width relative to marker width (1 = same width as the marker)
-    const LIFT        = 0.0;   // raise the model above the marker (in marker widths)
-    // ----------------------------------------
 
-    const statusEl = document.getElementById('status');
-    const barFill  = document.getElementById('barFill');
-    const startBtn = document.getElementById('startBtn');
-    const overlay  = document.getElementById('overlay');
-    const hint     = document.getElementById('hint');
+    const $ = (id) => document.getElementById(id);
+    const show = (id) => {
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+    };
+    const viewer = $('viewer');
 
-    // 1) Preload the model while the user is on the start screen
-    let model = null;
-    const loader = new GLTFLoader();
-    // Lets the page open Draco-compressed models too (uncompressed ones still work)
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/gltf/');
-    loader.setDRACOLoader(draco);
-    loader.load(MODEL_FILE, (gltf) => {
-      model = gltf.scene;
-
-      // Auto-fit: centre the model and scale it to the marker size
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const scale = MODEL_SIZE / Math.max(size.x, size.z);
-      model.position.sub(center);            // centre at origin
-      model.position.y += size.y / 2;        // sit on the floor (y = 0)
-      const holder = new THREE.Group();
-      holder.add(model);
-      holder.scale.setScalar(scale);
-      // MindAR's marker plane is X/Y with Z pointing out of the image.
-      // Rotate so the model's "up" (Y) points out of the marker, as if standing on a table.
-      holder.rotation.x = Math.PI / 2;
-      holder.position.z = LIFT;
-      model = holder;
-
-      barFill.style.width = '100%';
-      statusEl.textContent = 'Ready. Tap Start, then point your camera at the marker.';
-      startBtn.disabled = false;
-    }, (xhr) => {
-      if (xhr.total) {
-        const pct = Math.round(xhr.loaded / xhr.total * 100);
-        barFill.style.width = pct + '%';
-        statusEl.textContent = `Loading the 3D scene… ${pct}%`;
-      } else {
-        statusEl.textContent = `Loading the 3D scene… ${(xhr.loaded / 1e6).toFixed(1)} MB`;
-      }
-    }, (err) => {
-      console.error(err);
-      statusEl.textContent = 'Could not load ' + MODEL_FILE + '. Check the file is next to index.html.';
+    // Preload the model in the background while the user scans
+    const setReady = () => {
+      $('barFill').style.width = '100%';
+      $('status').textContent = 'Ready. Tap the button, then point your camera at the marker.';
+    };
+    viewer.addEventListener('progress', (e) => {
+      if (viewer.loaded) return setReady();
+      const pct = Math.min(99, Math.round(e.detail.totalProgress * 100));
+      $('barFill').style.width = pct + '%';
+      $('status').textContent = `Loading the 3D scene… ${pct}%`;
+    });
+    viewer.addEventListener('load', setReady);
+    // model-viewer may not fire 'load' while hidden, so also check directly
+    const readyCheck = setInterval(() => { if (viewer.loaded) { clearInterval(readyCheck); setReady(); } }, 500);
+    viewer.addEventListener('error', () => {
+      $('status').textContent = 'The 3D scene failed to load.';
+    });
+    viewer.addEventListener('ar-status', (e) => {
+      if (e.detail.status === 'failed') $('ar-failure').hidden = false;
     });
 
-    // 2) Start AR when the user taps (camera access needs a user gesture on iOS)
-    startBtn.addEventListener('click', async () => {
-      startBtn.disabled = true;
-      statusEl.textContent = 'Starting camera…';
+    let mindar = null;
 
-      const mindarThree = new MindARThree({
-        container: document.getElementById('container'),
-        imageTargetSrc: MARKER_FILE,
-        uiScanning: 'no',
-        uiLoading: 'no',
-        filterMinCF: 0.0001,  // smoothing: lower = steadier, less jitter
-        filterBeta: 0.001,
-      });
-      const { renderer, scene, camera } = mindarThree;
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-      // Lighting
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.0));
-      const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-      dir.position.set(1, 2, 3);
-      scene.add(dir);
-
-      const anchor = mindarThree.addAnchor(0);
-      anchor.group.add(model);
-      anchor.onTargetFound = () => { hint.style.display = 'none'; };
-      anchor.onTargetLost  = () => { hint.style.display = 'block'; };
-
+    async function startScan() {
+      $('scanBtn').disabled = true;
+      $('status').textContent = 'Starting camera…';
       try {
-        await mindarThree.start();
-      } catch (e) {
-        console.error(e);
-        statusEl.textContent = 'Camera could not start. Allow camera access and make sure the page is opened over https://';
-        startBtn.disabled = false;
-        return;
+        const { MindARThree } = await import('mindar-image-three');
+        mindar = new MindARThree({
+          container: $('camera'),
+          imageTargetSrc: MARKER_FILE,
+          uiScanning: 'no',
+          uiLoading: 'no',
+        });
+        const anchor = mindar.addAnchor(0);
+        anchor.onTargetFound = onMarkerFound;
+        show('scan');
+        await mindar.start();
+        const { renderer, scene, camera } = mindar;
+        renderer.setAnimationLoop(() => renderer.render(scene, camera));
+      } catch (err) {
+        console.error(err);
+        show('start');
+        $('status').textContent = 'Camera could not start. Allow camera access and try again.';
       }
-      overlay.style.display = 'none';
-      hint.style.display = 'block';
-      renderer.setAnimationLoop(() => renderer.render(scene, camera));
-    });
+      $('scanBtn').disabled = false;
+    }
+
+    function stopScan() {
+      if (!mindar) return;
+      mindar.renderer.setAnimationLoop(null);
+      mindar.stop();            // releases the camera so AR can use it
+      $('camera').innerHTML = '';
+      mindar = null;
+    }
+
+    function onMarkerFound() {
+      if (navigator.vibrate) navigator.vibrate(150);
+      stopScan();
+      $('ar-failure').hidden = true;
+      show('place');
+    }
+
+    $('scanBtn').addEventListener('click', startScan);
+    $('rescan').addEventListener('click', () => { show('start'); startScan(); });
   </script>
 </body>
 </html>
