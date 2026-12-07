@@ -111,7 +111,7 @@
   <model-viewer
     id="viewer"
     src="s2.glb"
-    ios-src="s2.usdz?v=2"
+    ios-src="s2.usdz?v=3"
     alt="3D crime scene"
     loading="eager"
     reveal="auto"
@@ -166,14 +166,14 @@
         <li><b>Rotate</b> Twist with two fingers.</li>
         <li><b>Resize</b> Pinch with two fingers (tap the size label on iPhone to reset to 100%).</li>
         <li><b>Explore</b> Walk around and lean in to look at the evidence up close.</li>
-        <li><b>Evidence</b> <span>Tap a numbered yellow marker to read about that item. Use <i>Evidence: on/off</i> to hide the markers.</span></li>
+        <li><b>Evidence</b> <span>Tap a numbered yellow marker to read about that item, here and in AR. On iPhone AR, tap the card again to close it. Use <i>Evidence: on/off</i> to hide the markers in this view.</span></li>
       </ul>
       <button class="close" id="helpClose">Got it</button>
     </div>
   </div>
 
   <script type="module">
-    import { hotspots } from './hotspots.js?v=1';
+    import { hotspots } from './hotspots.js?v=2';
     const $ = (id) => document.getElementById(id);
     const viewer = $('viewer');
 
@@ -217,6 +217,9 @@
       current = -1;
       if (!inAR) viewer.cameraTarget = 'auto auto auto';
     }
+    // In Android AR (WebXR), stop taps on the markers / card from also moving the placed scene
+    [...buttons, $('info'), $('hotspotToggle'), $('helpBtn')].forEach((el) =>
+      el.addEventListener('beforexrselect', (e) => e.preventDefault()));
     $('infoClose').addEventListener('click', hide);
     $('infoPrev').addEventListener('click', () => show(current - 1));
     $('infoNext').addEventListener('click', () => show(current + 1));
