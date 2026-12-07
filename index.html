@@ -2,178 +2,170 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111111" />
   <title>Crime Scene AR</title>
   <style>
-    :root { --pink: #e0077d; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #fff; font-family: system-ui, sans-serif; }
-    .screen { position: fixed; inset: 0; display: none; }
-    .screen.active { display: flex; }
-    button.big {
-      font-size: 18px; padding: 14px 28px; border: 0; border-radius: 999px; background: var(--pink); color: #fff;
-      box-shadow: 0 4px 16px rgba(0,0,0,.4);
-    }
-    button.big:disabled { opacity: .5; }
+    :root { --pink: #e0077d; --bg: #111; --panel: rgba(17,17,17,.82); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 
-    /* 1. Start */
-    #start { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 24px; box-sizing: border-box; }
-    #start h1 { margin: 0; font-size: 24px; }
-    #start p { margin: 0; opacity: .8; max-width: 320px; line-height: 1.4; }
-    #bar { width: 240px; height: 6px; background: #333; border-radius: 3px; overflow: hidden; }
+    header { padding: calc(12px + env(safe-area-inset-top)) 16px 10px; text-align: center; }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+    header p { margin: 4px 0 0; font-size: 13px; opacity: .7; }
+
+    model-viewer {
+      flex: 1; width: 100%; min-height: 0; background: radial-gradient(ellipse at 50% 40%, #3a3a3a 0%, #1a1a1a 70%);
+      --poster-color: transparent; --progress-bar-color: transparent;
+    }
+
+    /* Loading overlay */
+    #loading {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      pointer-events: none; transition: opacity .4s;
+    }
+    #loading.done { display: none; }
+    #loadText { font-size: 15px; opacity: .85; }
+    #bar { width: 220px; height: 6px; background: #333; border-radius: 3px; overflow: hidden; }
     #barFill { height: 100%; width: 0; background: var(--pink); transition: width .2s; }
 
-    /* 2. Scan */
-    #scan { background: #000; }
-    #camera { position: absolute; inset: 0; }
-    #frame {
-      position: absolute; left: 50%; top: 45%; width: 70vmin; height: 58vmin; transform: translate(-50%, -50%);
-      border: 3px solid rgba(255,255,255,.85); border-radius: 18px; pointer-events: none; z-index: 2;
-      box-shadow: 0 0 0 100vmax rgba(0,0,0,.35);
+    /* AR button (only shown by model-viewer when the device supports AR) */
+    #ar-button {
+      position: absolute; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; white-space: nowrap;
+      font-size: 18px; font-weight: 600; padding: 15px 26px; border: 0; border-radius: 999px;
+      background: var(--pink); color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.45);
     }
-    #scanText {
-      position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; z-index: 3; font-size: 16px;
-      text-shadow: 0 1px 4px #000;
-    }
+    #ar-button svg { width: 22px; height: 22px; }
+    #ar-button:active { transform: translateX(-50%) scale(.97); }
 
-    /* 3. Place */
-    #place { flex-direction: column; }
-    #found { padding: 14px 16px; text-align: center; background: #1b1b1b; font-size: 15px; }
-    model-viewer { flex: 1; width: 100%; background: #222; --poster-color: transparent; }
-    #ar-button { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); white-space: nowrap; }
-    #ar-failure {
-      position: absolute; left: 16px; right: 16px; bottom: 96px; background: rgba(0,0,0,.75); padding: 10px 14px;
-      border-radius: 10px; text-align: center; font-size: 14px;
+    /* Messages */
+    .note {
+      position: absolute; left: 16px; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom));
+      background: var(--panel); padding: 12px 14px; border-radius: 12px; text-align: center; font-size: 14px; line-height: 1.4;
     }
-    #rescan { position: absolute; top: 64px; right: 12px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+    #ar-failure { bottom: calc(92px + env(safe-area-inset-bottom)); }
+
+    /* Help panel */
+    #helpBtn {
+      position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0;
+      background: var(--panel); color: #fff; font-size: 18px; font-weight: 700;
+    }
+    #help {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: flex-end; justify-content: center; z-index: 20;
+    }
+    #help.open { display: flex; }
+    #help .sheet {
+      width: 100%; max-width: 480px; background: #1c1c1c; border-radius: 18px 18px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+    }
+    #help h2 { margin: 0 0 12px; font-size: 18px; }
+    #help ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+    #help li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.35; }
+    #help li b { min-width: 92px; color: #ff7cc0; }
+    #help button.close { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--pink); color: #fff; font-size: 16px; }
   </style>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-      "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
-    }
-  }
-  </script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
 <body>
-  <!-- 1. Start screen -->
-  <section id="start" class="screen active">
+  <header>
     <h1>Crime Scene AR</h1>
-    <p id="status">Loading the 3D scene…</p>
-    <div id="bar"><div id="barFill"></div></div>
-    <button id="scanBtn" class="big">Scan the marker</button>
-  </section>
+    <p id="subtitle">Drag to rotate · pinch to zoom</p>
+  </header>
 
-  <!-- 2. Marker scanning -->
-  <section id="scan" class="screen">
-    <div id="camera"></div>
-    <div id="frame"></div>
-    <div id="scanText">Point your camera at the marker</div>
-  </section>
+  <model-viewer
+    id="viewer"
+    src="s2.glb"
+    ios-src="s2.usdz"
+    alt="3D crime scene"
+    loading="eager"
+    reveal="auto"
+    ar
+    ar-modes="webxr scene-viewer quick-look"
+    ar-scale="auto"
+    ar-placement="floor"
+    xr-environment
+    camera-controls
+    touch-action="pan-y"
+    interaction-prompt="auto"
+    shadow-intensity="1"
+    shadow-softness="0.5"
+    exposure="1"
+    tone-mapping="neutral"
+    environment-image="neutral"
+  >
+    <div id="loading">
+      <div id="loadText">Loading 3D scene… 0%</div>
+      <div id="bar"><div id="barFill"></div></div>
+    </div>
 
-  <!-- 3. Place the model in the room (same approach as the AR Capsule Demo) -->
-  <section id="place" class="screen">
-    <div id="found">✔ Marker found. Tap <strong>Place in your room</strong>, then aim at the floor.</div>
-    <model-viewer
-      id="viewer"
-      src="s2.glb"
-      alt="3D crime scene"
-      loading="eager"
-      ar
-      ar-modes="webxr scene-viewer quick-look"
-      ar-scale="auto"
-      ar-placement="floor"
-      camera-controls
-      touch-action="pan-y"
-      shadow-intensity="1"
-      shadow-softness="0.5"
-      xr-environment
-      exposure="1"
-      tone-mapping="neutral"
-      environment-image="neutral"
-    >
-      <button slot="ar-button" id="ar-button" class="big">Place in your room</button>
-      <div id="ar-failure" hidden>AR couldn't start on this device. Try Chrome on Android or Safari on iPhone.</div>
-      <button id="rescan">Scan again</button>
-    </model-viewer>
-  </section>
+    <button slot="ar-button" id="ar-button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2l8 4.5v9L12 20l-8-4.5v-9z"/><path d="M12 11l8-4.5M12 11v9M12 11L4 6.5"/>
+      </svg>
+      View in your room
+    </button>
+
+    <div id="ar-failure" class="note" hidden>AR couldn't start. Make sure camera access is allowed, then try again. You can still explore the 3D model here.</div>
+    <div id="no-ar" class="note" hidden>AR isn't available on this device or browser, so you're seeing the interactive 3D view. For AR, open this page on a phone using Chrome (Android) or Safari (iPhone).</div>
+
+    <button id="helpBtn" aria-label="How to use">?</button>
+  </model-viewer>
+
+  <div id="help" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="sheet">
+      <h2 id="helpTitle">How to use</h2>
+      <ul>
+        <li><b>Start AR</b> <span>Tap <i>View in your room</i> and allow the camera.</span></li>
+        <li><b>Place</b> Slowly move your phone to scan the floor, then the scene appears.</li>
+        <li><b>Move</b> Drag the scene with one finger.</li>
+        <li><b>Rotate</b> Twist with two fingers.</li>
+        <li><b>Resize</b> Pinch with two fingers (tap the size label on iPhone to reset to 100%).</li>
+        <li><b>Explore</b> Walk around and lean in to look at the evidence up close.</li>
+      </ul>
+      <button class="close" id="helpClose">Got it</button>
+    </div>
+  </div>
 
   <script type="module">
-    const MARKER_FILE = 'targets.mind';  // compiled from Marker1.png (see compile.html)
-
     const $ = (id) => document.getElementById(id);
-    const show = (id) => {
-      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-    };
     const viewer = $('viewer');
 
-    // Preload the model in the background while the user scans
-    const setReady = () => {
-      $('barFill').style.width = '100%';
-      $('status').textContent = 'Ready. Tap the button, then point your camera at the marker.';
-    };
+    // Loading progress
     viewer.addEventListener('progress', (e) => {
-      if (viewer.loaded) return setReady();
-      const pct = Math.min(99, Math.round(e.detail.totalProgress * 100));
-      $('barFill').style.width = pct + '%';
-      $('status').textContent = `Loading the 3D scene… ${pct}%`;
+      const p = e.detail.totalProgress;
+      $('barFill').style.width = Math.round(p * 100) + '%';
+      $('loadText').textContent = `Loading 3D scene… ${Math.round(p * 100)}%`;
+      if (p >= 1) $('loading').classList.add('done');
     });
-    viewer.addEventListener('load', setReady);
-    // model-viewer may not fire 'load' while hidden, so also check directly
-    const readyCheck = setInterval(() => { if (viewer.loaded) { clearInterval(readyCheck); setReady(); } }, 500);
+
+    viewer.addEventListener('load', async () => {
+      $('loading').classList.add('done');
+      await customElements.whenDefined('model-viewer');
+      // Give model-viewer a moment to work out AR support, then show the fallback note if needed
+      setTimeout(() => {
+        if (!viewer.canActivateAR) {
+          $('no-ar').hidden = false;
+          $('subtitle').textContent = 'Interactive 3D view · drag to rotate · pinch to zoom';
+        } else {
+          $('subtitle').textContent = 'Tap the button below to place the scene in your room';
+        }
+      }, 600);
+    });
+
     viewer.addEventListener('error', () => {
-      $('status').textContent = 'The 3D scene failed to load.';
+      $('loadText').textContent = 'The 3D scene failed to load. Check your connection and refresh.';
     });
+
     viewer.addEventListener('ar-status', (e) => {
       if (e.detail.status === 'failed') $('ar-failure').hidden = false;
+      if (e.detail.status === 'session-started') $('ar-failure').hidden = true;
     });
 
-    let mindar = null;
-
-    async function startScan() {
-      $('scanBtn').disabled = true;
-      $('status').textContent = 'Starting camera…';
-      try {
-        const { MindARThree } = await import('mindar-image-three');
-        mindar = new MindARThree({
-          container: $('camera'),
-          imageTargetSrc: MARKER_FILE,
-          uiScanning: 'no',
-          uiLoading: 'no',
-        });
-        const anchor = mindar.addAnchor(0);
-        anchor.onTargetFound = onMarkerFound;
-        show('scan');
-        await mindar.start();
-        const { renderer, scene, camera } = mindar;
-        renderer.setAnimationLoop(() => renderer.render(scene, camera));
-      } catch (err) {
-        console.error(err);
-        show('start');
-        $('status').textContent = 'Camera could not start. Allow camera access and try again.';
-      }
-      $('scanBtn').disabled = false;
-    }
-
-    function stopScan() {
-      if (!mindar) return;
-      mindar.renderer.setAnimationLoop(null);
-      mindar.stop();            // releases the camera so AR can use it
-      $('camera').innerHTML = '';
-      mindar = null;
-    }
-
-    function onMarkerFound() {
-      if (navigator.vibrate) navigator.vibrate(150);
-      stopScan();
-      $('ar-failure').hidden = true;
-      show('place');
-    }
-
-    $('scanBtn').addEventListener('click', startScan);
-    $('rescan').addEventListener('click', () => { show('start'); startScan(); });
+    // Help sheet
+    $('helpBtn').addEventListener('click', () => $('help').classList.add('open'));
+    $('helpClose').addEventListener('click', () => $('help').classList.remove('open'));
+    $('help').addEventListener('click', (e) => { if (e.target.id === 'help') $('help').classList.remove('open'); });
   </script>
 </body>
 </html>
